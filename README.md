@@ -106,3 +106,9 @@ Sample Output
      (Press CTRL+C to quit)
 
 ```
+
+## Read-only SNARE profile
+
+SNARE events carrying the top-level application_profile value snapshot-v1 request ordinary snapshot delivery. TANNER records the event and updates the session, then selects the stored page response without invoking vulnerability emulators. Events without that profile use the existing emulator dispatcher.
+
+Active sessions are keyed by sensor and the server-issued session UUID. A visitor returning a recognized cookie resumes its active session. An unknown, expired or absent cookie starts a new session. Active session lookup lives in the TANNER process, so restarting TANNER ends continuity. SNARE can restart independently.

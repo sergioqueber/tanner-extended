@@ -187,5 +187,7 @@ class BaseHandler:
         return detection
 
     async def handle(self, data, session):
+        if data.get("application_profile") == "snapshot-v1":
+            return {"name": "snapshot", "type": 1, "order": 1, "version": tanner_version}
         detection = await self.emulate(data, session)
         return detection

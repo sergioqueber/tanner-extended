@@ -1,5 +1,4 @@
 import logging
-import hashlib
 
 import aioredis
 
@@ -19,19 +18,15 @@ class SessionManager:
         valid_data = self.validate_data(raw_data)
         # push snare uuid into redis.
         await redis_client.sadd("snare_ids", *[valid_data["uuid"]])
-        session_id = self.get_session_id(valid_data)
-        if session_id not in self.sessions:
-            try:
-                new_session = Session(valid_data)
-            except KeyError as key_error:
-                self.logger.exception("Error during session creation: %s", key_error)
-                return
-            self.sessions[session_id] = new_session
-            return new_session, session_id
+        sensor = valid_data["uuid"]
+        token = valid_data["cookies"].get("sess_uuid")
+        session = self.sessions.get((sensor, token)) if isinstance(token, str) else None
+        if session is not None and not session.is_expired():
+            session.update_session(valid_data)
         else:
-            self.sessions[session_id].update_session(valid_data)
-        # prepare the list of sessions
-        return self.sessions[session_id], session_id
+            session = Session(valid_data)
+            self.sessions[(sensor, session.get_uuid())] = session
+        return session, (sensor, session.get_uuid())
 
     @staticmethod
     def validate_data(data):
@@ -54,15 +49,6 @@ class SessionManager:
             data["cookies"]["sess_uuid"] = None
 
         return data
-
-    def get_session_id(self, data):
-        ip = data["peer"]["ip"]
-        user_agent = data["headers"]["user-agent"]
-        sess_uuid = data["cookies"]["sess_uuid"]
-
-        sess_id_string = "{ip}{user_agent}{sess_uuid}".format(ip=ip, user_agent=user_agent, sess_uuid=sess_uuid)
-
-        return hashlib.md5(sess_id_string.encode()).hexdigest()
 
     async def delete_old_sessions(self, redis_client):
         id_for_deletion = [sess_id for sess_id, sess in self.sessions.items() if sess.is_expired()]
