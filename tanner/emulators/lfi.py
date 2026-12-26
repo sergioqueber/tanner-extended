@@ -21,7 +21,8 @@ class LfiEmulator:
             execute_result = execute_result.replace("\x00", "\n")
         return execute_result
 
-    def scan(self, value):
+    @staticmethod
+    def scan(value):
         detection = None
         if patterns.LFI_ATTACK.match(value):
             detection = dict(name="lfi", order=2)

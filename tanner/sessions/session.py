@@ -9,6 +9,20 @@ from tanner.utils.mysql_db_helper import MySQLDBHelper
 from tanner.utils.sqlite_db_helper import SQLITEDBHelper
 
 
+class PublicationState:
+    """Personal state shared by every authorized publication handler."""
+
+    def __init__(self):
+        self.saved_edition = None
+
+    def selection(self, method, edition):
+        if method == "POST":
+            self.saved_edition = edition
+        elif method == "DELETE":
+            self.saved_edition = None
+        return self.saved_edition
+
+
 class Session:
     KEEP_ALIVE_TIME = 75
 
@@ -29,6 +43,7 @@ class Session:
         except KeyError:
             raise
 
+        self.publication = PublicationState()
         self.sess_uuid = uuid.uuid4()
         self.start_timestamp = time.time()
         self.timestamp = time.time()
