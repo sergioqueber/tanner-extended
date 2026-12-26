@@ -9,8 +9,27 @@ class AIODockerHelper:
 
         self.logger = logging.getLogger("tanner.aiodocker_helper.AIODockerHelper")
 
-        self.docker_client = aiodocker.Docker()
+        self._docker_client = None
         self.host_image = TannerConfig.get("DOCKER", "host_image")
+
+    @property
+    def docker_client(self):
+        # aiodocker.Docker() builds an aiohttp session internally, which requires
+        # a running event loop. AIODockerHelper is constructed synchronously
+        # (e.g. in BaseHandler.__init__), so defer creation until first accessed
+        # from within a coroutine instead of eagerly creating it here.
+        if self._docker_client is None:
+            self._docker_client = aiodocker.Docker()
+        return self._docker_client
+
+    async def close(self):
+        """
+        Closes the underlying docker client, if one was ever created. Use this
+        instead of `docker_client.close()` so callers don't force a lazy client
+        into existence (which would require a running event loop) just to close it.
+        """
+        if self._docker_client is not None:
+            await self._docker_client.close()
 
     async def setup_host_image(self, remote_path=None, tag=None):
         """
@@ -40,7 +59,7 @@ class AIODockerHelper:
         """
         container = None
         try:
-            container = await self.docker_client.containers.get(container=container_name)
+            container = await self.docker_client.containers.get(container_id=container_name)
 
         except aiodocker.exceptions.DockerError as server_error:
             self.logger.exception("Error while fetching %s container %s", container_name, server_error)

@@ -44,9 +44,11 @@ class TestCmdExecEmulator(unittest.TestCase):
         attack_params = [dict(id="foo", value="foo")]
 
         result = self.loop.run_until_complete(self.handler.handle(attack_params, self.sess))
-        assert_result = "sh: foo: not found"
+        # Exact wording (e.g. "sh: foo: not found" vs "sh: line 0: foo: not found")
+        # varies across busybox:latest releases, so only assert on the stable part.
+        assert_result = "foo: not found"
         self.assertIn(assert_result, result["value"])
 
     def tearDown(self):
-        self.loop.run_until_complete(self.handler.helper.docker_client.close())
+        self.loop.run_until_complete(self.handler.helper.close())
         self.loop.close()

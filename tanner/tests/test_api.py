@@ -1,7 +1,6 @@
 import unittest
 import asyncio
 import aioredis
-import itertools
 
 from unittest import mock
 from tanner.api.api import Api
@@ -76,10 +75,10 @@ class TestApi(unittest.TestCase):
         self.member1 = ['{"end_time": 2.00, "start_time": 0.00 }', '{"attack_types": ["rfi"]}']
         self.keys = [self.snare_uuid.encode(), "4b901tyg-2b65-3428-9765-b431vhm4fu76".encode()]
         self.scores = [0, 2]
-        self.pair1 = list(itertools.chain(*zip(self.scores, self.member1)))
+        self.pair1 = dict(zip(self.member1, self.scores))
 
         self.member2 = ['{"user_agent": "Mozilla", "peer_ip": "127.0.0.1"}']
-        self.pair2 = list(itertools.chain(*zip(self.scores, self.member2)))
+        self.pair2 = dict(zip(self.member2, self.scores))
         self.returned_content = []
 
         self.expected_content = [
@@ -88,8 +87,8 @@ class TestApi(unittest.TestCase):
         ]
 
         async def setup():
-            await self.redis_client.zadd(self.snare_uuid.encode(), *self.pair1)
-            await self.redis_client.zadd("4b901tyg-2b65-3428-9765-b431vhm4fu76".encode(), *self.pair2)
+            await self.redis_client.zadd(self.snare_uuid.encode(), self.pair1)
+            await self.redis_client.zadd("4b901tyg-2b65-3428-9765-b431vhm4fu76".encode(), self.pair2)
 
         self.loop.run_until_complete(setup())
 
