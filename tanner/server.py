@@ -1,11 +1,12 @@
 import asyncio
 import json
 import logging
+import os
 import yarl
 
 from aiohttp import web
 
-from tanner import dorks_manager, redis_client
+from tanner import dorks_manager, redis_client, policy, profiles
 from tanner.sessions import session_manager
 from tanner.config import TannerConfig
 from tanner.emulators import base
@@ -22,6 +23,7 @@ class TannerServer:
         self.session_manager = session_manager.SessionManager()
         self.delete_timeout = TannerConfig.get("SESSIONS", "delete_timeout")
 
+        self.emulated_routes = profiles.load_emulated_routes(os.getenv("TANNER_PROFILE"))
         self.dorks = dorks_manager.DorksManager()
         self.base_handler = base.BaseHandler(base_dir, db_name)
         self.logger = logging.getLogger(__name__)
@@ -55,10 +57,19 @@ class TannerServer:
             session, _ = await self.session_manager.add_or_update_session(data, self.redis_client)
             self.logger.info("Requested path %s", path)
             await self.dorks.extract_path(path, self.redis_client)
+            if data.get("application_profile") == "snapshot-v1":
+                data["recognitions"] = policy.classify(data)
             detection = await self.base_handler.handle(data, session)
             session.set_attack_type(path, detection["name"])
 
-            response_msg = self._make_response(msg=dict(detection=detection, sess_uuid=session.get_uuid()))
+            identity = dict(sess_uuid=session.get_uuid())
+            if data.get("application_profile") == "snapshot-v1" and data.get("session_authority") == "snare":
+                # Backend collection can rotate after a delivery gap. The visitor ID
+                # was assigned when the request actually occurred on this sensor.
+                identity = dict(sess_uuid=data["profile_visitor"], telemetry_session=session.get_uuid())
+            response_msg = self._make_response(msg=dict(detection=detection, **identity))
+            if data.get("application_profile") == "snapshot-v1" and "event_id" in data:
+                response_msg["response"]["message"]["event_id"] = data["event_id"]
             self.logger.info("TANNER response %s", response_msg)
 
             session_data = data
@@ -80,6 +91,15 @@ class TannerServer:
                 lr.create_session(session_data)
 
         return web.json_response(response_msg)
+
+    async def handle_decision(self, request):
+        data = await request.json()
+        if not isinstance(data, dict) or not isinstance(data.get("path"), str):
+            raise web.HTTPBadRequest()
+        decision = await policy.decide(self.emulated_routes, data)
+        if decision is None:
+            raise web.HTTPForbidden()
+        return web.json_response(decision)
 
     async def handle_dorks(self, request):
         dorks = await self.dorks.choose_dorks(self.redis_client)
@@ -104,6 +124,7 @@ class TannerServer:
 
     def setup_routes(self, app):
         app.router.add_route("*", "/", self.default_handler)
+        app.router.add_post("/decision", self.handle_decision)
         app.router.add_post("/event", self.handle_event)
         app.router.add_get("/dorks", self.handle_dorks)
         app.router.add_get("/version", self.handle_version)

@@ -37,7 +37,8 @@ class XXEInjection:
 
         return xxe_injection_result
 
-    def scan(self, value):
+    @staticmethod
+    def scan(value):
         """
         Scans the input payload to detect attack using regex
         :param value (str): code from attacker

@@ -106,3 +106,11 @@ Sample Output
      (Press CTRL+C to quit)
 
 ```
+
+## Read-only SNARE profile
+
+SNARE events carrying the top-level application_profile value snapshot-v1 request ordinary snapshot delivery. TANNER records the event and updates the session, then selects the stored page response without invoking vulnerability emulators. Events without an application_profile field use the existing emulator dispatcher. Unsupported named profiles receive an unsupported-profile decision. Extended SNARE supplies the validated visitor ID. For sensor-owned sessions, TANNER reports that visitor ID in sess_uuid and its collection segment ID in telemetry_session. Delayed observations describe completed actions and cannot modify personal state. Passive snapshot events acknowledge the sensor event ID after reporting.
+
+For legacy clients, active sessions are keyed by sensor and the server-issued session UUID. A visitor returning a recognized cookie resumes its active session. An unknown, expired or absent cookie starts a new session. Active session lookup lives in the TANNER process, so restarting TANNER ends continuity. SNARE can restart independently.
+
+For the extended publication preview, set TANNER_PROFILE to the same snapshot manifest used by SNARE. The /decision endpoint checks the configured route and method, classifies input fields and returns a text-preview decision. Its supported emulator is the existing XSS handler, whose text result SNARE serializes as JSON. The /event endpoint independently records recognized query, form and cookie fields on snapshot observations, including fields on routes with no emulation permission. Reports identify the selected emulator separately.

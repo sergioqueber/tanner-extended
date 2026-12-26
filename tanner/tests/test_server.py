@@ -43,8 +43,12 @@ class TestServer(AioHTTPTestCase):
         async def _delete_sessions_mock(client):
             pass
 
+        async def _delete_old_sessions_mock(client):
+            pass
+
         self.serv.session_manager.add_or_update_session = _add_or_update_mock
         self.serv.session_manager.delete_sessions_on_shutdown = _delete_sessions_mock
+        self.serv.session_manager.delete_old_sessions = _delete_old_sessions_mock
 
         async def choosed(client):
             return [x for x in range(10)]

@@ -1,7 +1,6 @@
 import asyncio
 import unittest
 from unittest import mock
-import hashlib
 
 from tanner.sessions import session_manager, session
 
@@ -103,21 +102,19 @@ class TestSessions(unittest.TestCase):
             "status": 200,
             "cookies": {"sess_uuid": None},
         }
-        sess = session.Session(data)
-
-        ip = data["peer"]["ip"]
-        user_agent = data["headers"]["user-agent"]
-        sess_uuid = data["cookies"]["sess_uuid"]
-
-        sess_id_string = "{ip}{user_agent}{sess_uuid}".format(ip=ip, user_agent=user_agent, sess_uuid=sess_uuid)
-
-        sess_id = hashlib.md5(sess_id_string.encode()).hexdigest()
-
         redis_mock = mock.Mock()
         redis_mock.sadd = sess_sadd
-        self.handler.sessions[sess_id] = sess
-        self.loop.run_until_complete(self.handler.add_or_update_session(data, redis_mock))
-        self.assertEqual(self.handler.sessions[sess_id].count, 2)
+
+        def visit(sensor, token=None):
+            event = dict(data, uuid=sensor, cookies={"sess_uuid": token})
+            return self.loop.run_until_complete(self.handler.add_or_update_session(event, redis_mock))[0]
+
+        first = visit("sensor-a")
+        self.assertIsNot(visit("sensor-a"), first)
+        self.assertIs(visit("sensor-a", first.get_uuid()), first)
+        self.assertEqual(first.count, 2)
+        self.assertIsNot(visit("sensor-b", first.get_uuid()), first)
+        self.assertNotEqual(visit("sensor-a", "unknown").get_uuid(), "unknown")
 
     def test_deleting_sessions(self):
         async def analyze(session_key, redis_client):
