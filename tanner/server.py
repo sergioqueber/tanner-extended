@@ -54,19 +54,26 @@ class TannerServer:
             self.logger.exception("error parsing request: %s", data)
             response_msg = self._make_response(msg=type(error).__name__)
         else:
-            session, _ = await self.session_manager.add_or_update_session(data, self.redis_client)
+            sensor_owned = data.get("application_profile") == "snapshot-v1" and data.get("session_authority") == "snare"
+            anonymous = sensor_owned and data.get("anonymous") is True and data.get("profile_visitor") is None
+            session = None
+            if anonymous:
+                self.session_manager.validate_data(data)
+                await self.redis_client.sadd("snare_ids", data["uuid"])
+            else:
+                session, _ = await self.session_manager.add_or_update_session(data, self.redis_client)
             self.logger.info("Requested path %s", path)
             await self.dorks.extract_path(path, self.redis_client)
             if data.get("application_profile") == "snapshot-v1":
                 data["recognitions"] = policy.classify(data)
             detection = await self.base_handler.handle(data, session)
-            session.set_attack_type(path, detection["name"])
-
-            identity = dict(sess_uuid=session.get_uuid())
-            if data.get("application_profile") == "snapshot-v1" and data.get("session_authority") == "snare":
-                # Backend collection can rotate after a delivery gap. The visitor ID
-                # was assigned when the request actually occurred on this sensor.
-                identity = dict(sess_uuid=data["profile_visitor"], telemetry_session=session.get_uuid())
+            identity = dict(sess_uuid=None, telemetry_session=None)
+            if session is not None:
+                session.set_attack_type(path, detection["name"])
+                if sensor_owned:
+                    identity = dict(sess_uuid=data["profile_visitor"], telemetry_session=session.get_uuid())
+                else:
+                    identity = dict(sess_uuid=session.get_uuid())
             response_msg = self._make_response(msg=dict(detection=detection, **identity))
             if data.get("application_profile") == "snapshot-v1" and "event_id" in data:
                 response_msg["response"]["message"]["event_id"] = data["event_id"]
