@@ -40,6 +40,11 @@ class TestAioDockerHelper(unittest.TestCase):
         async def test():
             container = await self.handler.create_container(container_name=container_name)
             await container.start()
+            # Wait for the (argument-less, fast-exiting) default command to finish
+            # instead of racing container.show() right after start(); the delay
+            # between "started" and "exited" varies across docker daemon setups
+            # (e.g. Docker Desktop's VM vs. a native Linux daemon).
+            await container.wait()
             self.returned_result = await container.show()
             await self.handler.delete_container(container_name)
 
@@ -68,5 +73,5 @@ class TestAioDockerHelper(unittest.TestCase):
         self.assertEqual(self.returned_result, None)
 
     def tearDown(self):
-        self.loop.run_until_complete(self.handler.docker_client.close())
+        self.loop.run_until_complete(self.handler.close())
         self.loop.close()

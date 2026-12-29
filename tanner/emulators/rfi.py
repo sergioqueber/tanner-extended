@@ -89,7 +89,8 @@ class RfiEmulator:
 
         return rfi_result
 
-    def scan(self, value):
+    @staticmethod
+    def scan(value):
         detection = None
         if patterns.RFI_ATTACK.match(value):
             detection = dict(name="rfi", order=2)

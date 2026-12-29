@@ -1,6 +1,5 @@
 import asyncio
 import unittest
-import os
 
 from unittest import mock
 from tanner.utils import patterns
@@ -51,9 +50,10 @@ class TestTemplateInjection(unittest.TestCase):
 
         attack_params = [dict(id="foo", value=payload)]
         self.returned_result = self.loop.run_until_complete(self.handler.handle(attack_params, self.sess))
-        self.expected_result = os.uname()
-
-        self.assertIn(self.expected_result[0], self.returned_result["value"])
+        # execute_cmd is mocked above to always return "Linux", regardless of the
+        # host OS running the test, so assert against that fixed value rather than
+        # the local machine's os.uname() (which fails on non-Linux dev machines).
+        self.assertIn("Linux", self.returned_result["value"])
 
     def test_handle_mako(self):
         self.handler.docker_helper.execute_cmd = AsyncMock(return_value='posix.uname_result(sysname="Linux")')
@@ -61,9 +61,8 @@ class TestTemplateInjection(unittest.TestCase):
 
         attack_params = [dict(id="foo", value=payload)]
         self.returned_result = self.loop.run_until_complete(self.handler.handle(attack_params, self.sess))
-        self.expected_result = os.uname()
-        self.assertIn(self.expected_result[0], self.returned_result["value"])
+        self.assertIn("Linux", self.returned_result["value"])
 
     def tearDown(self):
-        self.loop.run_until_complete(self.handler.docker_helper.docker_client.close())
+        self.loop.run_until_complete(self.handler.docker_helper.close())
         self.loop.close()

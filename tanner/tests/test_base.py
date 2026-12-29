@@ -24,6 +24,22 @@ class TestBase(unittest.TestCase):
         self.handler.emulators["lfi"].scan = mock_lfi_scan
         self.detection = None
 
+    def test_saved_edition_is_per_session_and_survives_publication(self):
+        def visit(visitor, method, edition):
+            data = dict(application_profile="snapshot-v1", profile_action="saved-edition",
+                        method=method, publication_edition=edition)
+            result = self.loop.run_until_complete(self.handler.handle(data, visitor))
+            return result["saved_edition"]
+
+        first = mock.Mock(publication=session.PublicationState())
+        second = mock.Mock(publication=session.PublicationState())
+        self.assertEqual(visit(first, "POST", 1), 1)
+        self.assertEqual(visit(first, "GET", 2), 1)
+        self.assertIsNone(visit(second, "GET", 2))
+        self.assertEqual(visit(first, "POST", 2), 2)
+        self.assertIsNone(visit(first, "DELETE", 2))
+        self.assertIsNone(visit(first, "HEAD", 2))
+
     def test_handle_sqli(self):
         data = dict(path="/index.html?id=1 UNION SELECT 1", cookies={"sess_uuid": "9f82e5d0e6b64047bba996222d45e72c"})
 

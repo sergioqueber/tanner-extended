@@ -2,7 +2,8 @@ from tanner.utils import patterns
 
 
 class XssEmulator:
-    def scan(self, value):
+    @staticmethod
+    def scan(value):
         detection = None
         if patterns.XSS_ATTACK.match(value):
             detection = dict(name="xss", order=3)

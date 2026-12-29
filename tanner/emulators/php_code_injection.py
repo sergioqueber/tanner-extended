@@ -18,7 +18,8 @@ class PHPCodeInjection:
 
         return code_injection_result
 
-    def scan(self, value):
+    @staticmethod
+    def scan(value):
         detection = None
         if patterns.PHP_CODE_INJECTION.match(value):
             detection = dict(name="php_code_injection", order=3)

@@ -13,7 +13,8 @@ class CmdExecEmulator:
         result = dict(value=execute_result, page=True)
         return result
 
-    def scan(self, value):
+    @staticmethod
+    def scan(value):
         detection = None
         if patterns.CMD_ATTACK.match(value):
             detection = dict(name="cmd_exec", order=3)

@@ -2,7 +2,8 @@ from tanner.utils import patterns
 
 
 class CRLFEmulator:
-    def scan(self, value):
+    @staticmethod
+    def scan(value):
         detection = None
         if patterns.CRLF_ATTACK.match(value):
             detection = dict(name="crlf", order=2)

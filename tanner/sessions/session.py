@@ -9,6 +9,20 @@ from tanner.utils.mysql_db_helper import MySQLDBHelper
 from tanner.utils.sqlite_db_helper import SQLITEDBHelper
 
 
+class PublicationState:
+    """Personal state shared by every authorized publication handler."""
+
+    def __init__(self):
+        self.saved_edition = None
+
+    def selection(self, method, edition):
+        if method == "POST":
+            self.saved_edition = edition
+        elif method == "DELETE":
+            self.saved_edition = None
+        return self.saved_edition
+
+
 class Session:
     KEEP_ALIVE_TIME = 75
 
@@ -18,7 +32,7 @@ class Session:
             self.port = data["peer"]["port"]
             self.user_agent = data["headers"]["user-agent"]
             self.snare_uuid = data["uuid"]
-            self.paths = [{"path": data["path"], "timestamp": time.time(), "response_status": data["status"]}]
+            self.paths = [self.path_record(data)]
             self.referer = None
             if "referer" in data["headers"]:
                 ref = urlparse(data["headers"]["referer"])
@@ -29,15 +43,23 @@ class Session:
         except KeyError:
             raise
 
+        self.publication = PublicationState()
         self.sess_uuid = uuid.uuid4()
         self.start_timestamp = time.time()
         self.timestamp = time.time()
         self.count = 1
 
+    @staticmethod
+    def path_record(data):
+        record = {"path": data["path"], "timestamp": time.time(), "response_status": data["status"]}
+        if "publication_edition" in data:
+            record["publication_edition"] = data["publication_edition"]
+        return record
+
     def update_session(self, data):
         self.timestamp = time.time()
         self.count += 1
-        self.paths.append({"path": data["path"], "timestamp": time.time(), "response_status": data["status"]})
+        self.paths.append(self.path_record(data))
         for (key, value) in data["cookies"].items():
             self.cookies.update({key: value})
 

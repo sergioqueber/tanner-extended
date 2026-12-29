@@ -68,17 +68,23 @@ class SqliteTest(unittest.TestCase):
         result = []
         self.query = [
             [
-                "/tmp/db/TEST_DB",
+                # Deliberately not "TEST_DB": on case-insensitive filesystems (the macOS
+                # default) that path collides with setUp()'s "/tmp/db/test_db", leaking
+                # its row into this test's results.
+                "/tmp/db/EXEC_QUERY_TEST_DB",
                 "CREATE TABLE IF NOT EXISTS TEST (ID INTEGER PRIMARY KEY, USERNAME TEXT)",
                 'INSERT INTO TEST VALUES(1, "test_name")',
             ],
             [
-                "/tmp/db/CREDS_DB",
+                "/tmp/db/EXEC_QUERY_CREDS_DB",
                 "CREATE TABLE IF NOT EXISTS CREDS (ID INTEGER PRIMARY KEY, EMAIL VARCHAR(15), " "PASSWORD VARCHAR(15))",
                 "INSERT INTO CREDS VALUES(1, 'test@domain.com', 'test_pass')",
             ],
         ]
-        test_query = [["/tmp/db/TEST_DB", "SELECT * FROM TEST"], ["/tmp/db/CREDS_DB", "SELECT * FROM CREDS"]]
+        test_query = [
+            ["/tmp/db/EXEC_QUERY_TEST_DB", "SELECT * FROM TEST"],
+            ["/tmp/db/EXEC_QUERY_CREDS_DB", "SELECT * FROM CREDS"],
+        ]
 
         def setup(data):
             os.makedirs(os.path.dirname(data[0]), exist_ok=True)

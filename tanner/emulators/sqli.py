@@ -15,7 +15,8 @@ class SqliEmulator:
 
         self.query_map = None
 
-    def scan(self, value):
+    @staticmethod
+    def scan(value):
         detection = None
         payload = bytes(value, "utf-8")
         sqli = pylibinjection.detect_sqli(payload)

@@ -45,7 +45,8 @@ class TemplateInjection:
         result = dict(value=execute_result, page=True)
         return result
 
-    def scan(self, value):
+    @staticmethod
+    def scan(value):
         detection = None
         value = unquote(value)
 

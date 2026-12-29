@@ -43,8 +43,12 @@ class TestServer(AioHTTPTestCase):
         async def _delete_sessions_mock(client):
             pass
 
+        async def _delete_old_sessions_mock(client):
+            pass
+
         self.serv.session_manager.add_or_update_session = _add_or_update_mock
         self.serv.session_manager.delete_sessions_on_shutdown = _delete_sessions_mock
+        self.serv.session_manager.delete_old_sessions = _delete_old_sessions_mock
 
         async def choosed(client):
             return [x for x in range(10)]
@@ -102,6 +106,39 @@ class TestServer(AioHTTPTestCase):
         assert request.status == 200
         detection = await request.json()
         self.assertDictEqual(detection, detection_assert)
+
+    @unittest_run_loop
+    async def test_decision_rejects_malformed_requests_before_dispatch(self):
+        valid = dict(application_profile="snapshot-v1", method="GET", path="/preview")
+        with mock.patch.object(server.policy, "decide") as dispatch:
+            for body in (b"{", b'{"path":"\xff"}'):
+                with self.subTest(body=body):
+                    response = await self.client.post("/decision", data=body)
+                    self.assertEqual(response.status, 400)
+            for payload in ([], {}, dict(valid, path=42), dict(valid, path="relative"),
+                            dict(valid, method=None), dict(valid, application_profile=[]),
+                            dict(valid, cookies=["session"]), dict(valid, post_data=None),
+                            dict(valid, post_data={"text": []}), dict(valid, path="/preview?x=\ud800")):
+                with self.subTest(payload=payload):
+                    response = await self.client.post("/decision", json=payload)
+                    self.assertEqual(response.status, 400)
+            dispatch.assert_not_called()
+
+    @unittest_run_loop
+    async def test_decision_requires_declared_profile_route_and_method(self):
+        self.serv.emulated_routes = {
+            "/preview": dict(handler="text-preview", methods=["GET"], query_fields=["text"], emulators=[]),
+        }
+        valid = dict(application_profile="snapshot-v1", method="GET", path="/preview?text=hello")
+        with mock.patch.dict(server.policy.HANDLERS, clear=True):
+            for change in (dict(path="/preview/other"), dict(method="POST"), dict(application_profile="unknown")):
+                with self.subTest(change=change):
+                    response = await self.client.post("/decision", json=dict(valid, **change))
+                    self.assertEqual(response.status, 403)
+
+        response = await self.client.post("/decision", json=valid)
+        self.assertEqual(response.status, 200)
+        self.assertEqual((await response.json())["body"], {"text": "hello"})
 
     @unittest_run_loop
     async def test_dorks_request(self):

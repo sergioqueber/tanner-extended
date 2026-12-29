@@ -44,17 +44,14 @@ class DorksManager:
 
     async def init_dorks(self, redis_client):
         try:
-            transaction = redis_client.multi()
-            dorks_exist = transaction.exists(self.dorks_key)
-            user_dorks_exist = transaction.exists(self.user_dorks_key)
+            transaction = redis_client.pipeline()
+            transaction.exists(self.dorks_key)
+            transaction.exists(self.user_dorks_key)
 
-            await transaction.execute()
+            dorks_existed, user_dorks_existed = await transaction.execute()
         except (aioredis.RedisError, aioredis.ConnectionError) as redis_error:
             self.logger.exception("Problem with transaction: %s", redis_error)
         else:
-            dorks_existed = await dorks_exist
-            user_dorks_existed = await user_dorks_exist
-
             if not dorks_existed:
                 await self.push_init_dorks(config.TannerConfig.get("DATA", "dorks"), self.dorks_key, redis_client)
             if not user_dorks_existed:
@@ -70,16 +67,14 @@ class DorksManager:
         chosen_dorks = []
         max_dorks = 50
         try:
-            transaction = redis_client.multi()
-            dorks = transaction.smembers(self.dorks_key, encoding="utf-8")
-            user_dorks = transaction.smembers(self.user_dorks_key, encoding="utf-8")
+            transaction = redis_client.pipeline()
+            transaction.smembers(self.dorks_key)
+            transaction.smembers(self.user_dorks_key)
 
-            await transaction.execute()
+            dorks, user_dorks = await transaction.execute()
         except (aioredis.RedisError, aioredis.ConnectionError) as redis_error:
             self.logger.exception("Problem with transaction: %s", redis_error)
         else:
-            dorks = await dorks
-            user_dorks = await user_dorks
             chosen_dorks.extend(random.sample(dorks, random.randint(math.floor(0.5 * max_dorks), max_dorks)))
             try:
                 if max_dorks > len(user_dorks):

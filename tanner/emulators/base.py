@@ -95,14 +95,8 @@ class BaseHandler:
         get_data = yarl.URL(path).query
         return get_data
 
-    async def get_emulation_result(self, session, data, target_emulators):
-        """
-        Return emulation result for the vulnerabilty of highest order
-        :param session (Session object): Current active session
-        :param data (MultiDictProxy object): Data to be checked
-        :param target_emulator (list): Emulators against which data is to be checked
-        :return: A dict object containing name, order and paylod to be injected for vulnerability
-        """
+    def classify_parameters(self, data, target_emulators):
+        """Collect matching parameters and the highest-priority legacy decision."""
         detection = dict(name="unknown", order=0)
         attack_params = {}
         for param_id, param_value in data.items():
@@ -116,6 +110,10 @@ class BaseHandler:
                             attack_params[emulator] = []
                         attack_params[emulator].append(dict(id=param_id, value=param_value))
 
+        return detection, attack_params
+
+    async def get_emulation_result(self, session, data, target_emulators):
+        detection, attack_params = self.classify_parameters(data, target_emulators)
         if detection["name"] in self.emulators:
             emulation_result = await self.emulators[detection["name"]].handle(attack_params[detection["name"]], session)
             if emulation_result:
@@ -187,5 +185,19 @@ class BaseHandler:
         return detection
 
     async def handle(self, data, session):
-        detection = await self.emulate(data, session)
-        return detection
+        if "application_profile" in data:
+            decision = {"name": "unsupported-profile", "type": 1, "order": 1, "version": tanner_version}
+            if data["application_profile"] != "snapshot-v1":
+                return decision
+            action = data.get("profile_action")
+            if data.get("session_authority") == "snare" and action is not None:
+                return decision
+            if action is None:
+                decision["name"] = "snapshot"
+            elif action == "saved-edition":
+                method = data["method"]
+                edition = data.get("publication_edition")
+                if method in ("GET", "HEAD", "POST", "DELETE") and type(edition) is int and 0 < edition <= 2147483647:
+                    decision.update(name=action, saved_edition=session.publication.selection(method, edition))
+            return decision
+        return await self.emulate(data, session)

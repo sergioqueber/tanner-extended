@@ -1,11 +1,12 @@
 import asyncio
 import json
 import logging
+import os
 import yarl
 
 from aiohttp import web
 
-from tanner import dorks_manager, redis_client
+from tanner import dorks_manager, redis_client, policy, profiles
 from tanner.sessions import session_manager
 from tanner.config import TannerConfig
 from tanner.emulators import base
@@ -22,6 +23,7 @@ class TannerServer:
         self.session_manager = session_manager.SessionManager()
         self.delete_timeout = TannerConfig.get("SESSIONS", "delete_timeout")
 
+        self.emulated_routes = profiles.load_emulated_routes(os.getenv("TANNER_PROFILE"))
         self.dorks = dorks_manager.DorksManager()
         self.base_handler = base.BaseHandler(base_dir, db_name)
         self.logger = logging.getLogger(__name__)
@@ -52,13 +54,29 @@ class TannerServer:
             self.logger.exception("error parsing request: %s", data)
             response_msg = self._make_response(msg=type(error).__name__)
         else:
-            session, _ = await self.session_manager.add_or_update_session(data, self.redis_client)
+            sensor_owned = data.get("application_profile") == "snapshot-v1" and data.get("session_authority") == "snare"
+            anonymous = sensor_owned and data.get("anonymous") is True and data.get("profile_visitor") is None
+            session = None
+            if anonymous:
+                self.session_manager.validate_data(data)
+                await self.redis_client.sadd("snare_ids", data["uuid"])
+            else:
+                session, _ = await self.session_manager.add_or_update_session(data, self.redis_client)
             self.logger.info("Requested path %s", path)
             await self.dorks.extract_path(path, self.redis_client)
+            if data.get("application_profile") == "snapshot-v1":
+                data["recognitions"] = policy.classify(data)
             detection = await self.base_handler.handle(data, session)
-            session.set_attack_type(path, detection["name"])
-
-            response_msg = self._make_response(msg=dict(detection=detection, sess_uuid=session.get_uuid()))
+            identity = dict(sess_uuid=None, telemetry_session=None)
+            if session is not None:
+                session.set_attack_type(path, detection["name"])
+                if sensor_owned:
+                    identity = dict(sess_uuid=data["profile_visitor"], telemetry_session=session.get_uuid())
+                else:
+                    identity = dict(sess_uuid=session.get_uuid())
+            response_msg = self._make_response(msg=dict(detection=detection, **identity))
+            if data.get("application_profile") == "snapshot-v1" and "event_id" in data:
+                response_msg["response"]["message"]["event_id"] = data["event_id"]
             self.logger.info("TANNER response %s", response_msg)
 
             session_data = data
@@ -80,6 +98,18 @@ class TannerServer:
                 lr.create_session(session_data)
 
         return web.json_response(response_msg)
+
+    async def handle_decision(self, request):
+        try:
+            data = json.loads(await request.read())
+        except (ValueError, RecursionError):
+            raise web.HTTPBadRequest(text="Invalid JSON body")
+        if not policy.valid_decision_request(data):
+            raise web.HTTPBadRequest(text="Invalid decision request")
+        decision = await policy.decide(self.emulated_routes, data)
+        if decision is None:
+            raise web.HTTPForbidden()
+        return web.json_response(decision)
 
     async def handle_dorks(self, request):
         dorks = await self.dorks.choose_dorks(self.redis_client)
@@ -104,6 +134,7 @@ class TannerServer:
 
     def setup_routes(self, app):
         app.router.add_route("*", "/", self.default_handler)
+        app.router.add_post("/decision", self.handle_decision)
         app.router.add_post("/event", self.handle_event)
         app.router.add_get("/dorks", self.handle_dorks)
         app.router.add_get("/version", self.handle_version)
