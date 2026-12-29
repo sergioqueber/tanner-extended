@@ -57,6 +57,29 @@ HANDLERS = {
 }
 
 
+def valid_decision_request(data):
+    """Check fields consumed by route selection and classification before dispatch."""
+    if not isinstance(data, dict):
+        return False
+    try:
+        for key in ("application_profile", "method", "path"):
+            value = data.get(key)
+            if not isinstance(value, str) or not value.strip():
+                return False
+            value.encode("utf-8")
+        for key in ("post_data", "cookies"):
+            fields = data.get(key, {})
+            if not isinstance(fields, dict):
+                return False
+            for value in fields.values():
+                if not isinstance(value, str):
+                    return False
+                value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return data["path"].startswith("/")
+
+
 async def decide(routes, data):
     path = unquote(data["path"].partition("?")[0])
     route = routes.get(path)

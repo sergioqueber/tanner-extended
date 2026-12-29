@@ -100,9 +100,12 @@ class TannerServer:
         return web.json_response(response_msg)
 
     async def handle_decision(self, request):
-        data = await request.json()
-        if not isinstance(data, dict) or not isinstance(data.get("path"), str):
-            raise web.HTTPBadRequest()
+        try:
+            data = json.loads(await request.read())
+        except (ValueError, RecursionError):
+            raise web.HTTPBadRequest(text="Invalid JSON body")
+        if not policy.valid_decision_request(data):
+            raise web.HTTPBadRequest(text="Invalid decision request")
         decision = await policy.decide(self.emulated_routes, data)
         if decision is None:
             raise web.HTTPForbidden()
